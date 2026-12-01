@@ -21,6 +21,7 @@ npm start도 같은 서버를 켭니다. 기본 실행은 실제 회사 시스�
 ## 더 읽을 곳
 
 - 실제 저장소 경로·실행 순서·구성도·제공 기능과 학생 기능의 경계: [docs/STUDENT_RUNBOOK.md](docs/STUDENT_RUNBOOK.md)
+- 22단계 별도 clone 재현 기록과 확인 범위: [docs/STUDENT_REPRODUCTION.md](docs/STUDENT_REPRODUCTION.md)
 - 단계별 안내와 AI에 붙여 넣을 문장: docs/STUDENT_PROMPTS.md
 - 단계별 확인 항목: docs/CURRICULUM.json, docs/IMPLEMENTATION_CONTRACT.md
 - 오류 코드별 해결: docs/CONNECTION_TROUBLESHOOT.md

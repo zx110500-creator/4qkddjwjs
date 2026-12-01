@@ -4,7 +4,7 @@
 
 ## 현재 작업 폴더와 문서 경로 차이
 
-현재 체크아웃의 최상위 폴더는 `C:\Users\User\Documents\4qkddjwjs`이며, 그 안에 `public`, `src`, `student`, `tools`가 바로 있습니다. 이 체크아웃에는 `on-client` 하위 폴더가 없습니다.
+Git 최상위에서 `git rev-parse --show-toplevel`을 실행하면 현재 PC의 앱 폴더를 확인할 수 있습니다. 그 폴더 바로 아래에 `public`, `src`, `student`, `tools`가 있습니다. 이 체크아웃에는 `on-client` 하위 폴더가 없습니다. 저장소 경로는 PC마다 다르므로 문서나 설정에 고정 경로로 복사하지 마세요.
 
 기존 [STUDENT_LAUNCH_GUIDE.md](./STUDENT_LAUNCH_GUIDE.md)는 프로젝트 안의 `on-client` 폴더에서 시작하는 배포 구조를 설명합니다. 이 저장소에서는 Git 최상위 폴더가 앱 폴더이므로, 아래 명령은 저장소 최상위에서 실행합니다. 기존 안내 파일은 수정하지 않았습니다.
 
@@ -46,10 +46,9 @@
 
 ## 시작·종료·재실행
 
-파일 탐색기에서 `C:\Users\User\Documents\4qkddjwjs`를 열고 주소 표시줄에 `powershell`을 입력해 그 위치에서 새 PowerShell을 여세요. 또는 새 PowerShell에서 다음을 실행합니다.
+파일 탐색기에서 Git 최상위 폴더를 열고 주소 표시줄에 `powershell`을 입력해 그 위치에서 새 PowerShell을 여세요. 또는 PowerShell에서 현재 PC에 맞는 저장소 위치로 이동한 뒤 다음을 실행합니다.
 
 ```powershell
-Set-Location 'C:\Users\User\Documents\4qkddjwjs'
 npm run check
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\start-alekov.ps1
 ```
