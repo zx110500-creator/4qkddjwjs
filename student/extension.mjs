@@ -562,7 +562,139 @@ export function createStudentView() {
       root.append(diagnosticSection);
       return root;
     },
-    renderVulnerabilities() { return '학생 구현 대기: 정확한 설치 버전·OSV 출처·조회 시각·부분 결과·조회 실패를 구분하세요.'; },
+    renderVulnerabilities({ status, mode, data, error } = {}) {
+      const root = document.createElement('section');
+      const addText = (parent, tag, value) => {
+        const element = document.createElement(tag);
+        element.textContent = value;
+        parent.append(element);
+        return element;
+      };
+      const displayValue = value => {
+        if (typeof value === 'string' && value.trim()) return value;
+        if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+        return null;
+      };
+      const addField = (parent, label, value) => {
+        const text = displayValue(value);
+        if (text !== null) addText(parent, 'p', `${label}: ${text}`);
+      };
+
+      if (status === 'idle') {
+        addText(root, 'h3', '취약점 조회 전(idle)');
+        addText(root, 'p', '아직 OSV 취약점 조회를 시작하지 않았습니다.');
+        return root;
+      }
+      if (status === 'loading') {
+        addText(root, 'h3', 'OSV 취약점 조회 중(loading)');
+        addText(root, 'p', '현재 조회 결과는 아직 확정되지 않았습니다.');
+        return root;
+      }
+      if (status === 'error') {
+        addText(root, 'h3', 'OSV 취약점 조회 실패(error)');
+        const message = displayValue(error?.message);
+        addText(root, 'p', `조회 실패: ${message ?? '오류 메시지를 확인할 수 없습니다.'}`);
+        return root;
+      }
+      if (status !== 'ok') {
+        addText(root, 'h3', `취약점 조회 상태 확인 불가(${displayValue(status) ?? 'unknown'})`);
+        return root;
+      }
+      if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        addText(root, 'h3', '취약점 조회 결과 확인 불가');
+        addText(root, 'p', '조회 결과 형식을 확인할 수 없습니다.');
+        return root;
+      }
+
+      const overallStatuses = {
+        complete: '모두 조회(complete)',
+        partial: '일부 조회 실패(partial)',
+        not_checked: '아직 조회 안 함(not_checked)',
+        not_configured: '조회 준비 미완료(not_configured)',
+        unverifiable: 'lock 파일 확인 불가(unverifiable)',
+      };
+      const packageStatuses = {
+        known_vulnerabilities: '알려진 항목 있음(known_vulnerabilities)',
+        none_found: '조회 범위에서 알려진 항목 없음(none_found)',
+        unverifiable: '조회 확인 불가(unverifiable)',
+      };
+
+      addText(root, 'h3', overallStatuses[data.status] ?? (
+        `전체 조회 상태 확인 불가(${displayValue(data.status) ?? 'unknown'})`
+      ));
+      if (displayValue(mode) !== null) addField(root, 'mode', mode);
+      addText(root, 'p', '전체 결과는 package-lock.json과 설치 node_modules의 메타데이터를 대조한 범위입니다.');
+      addField(root, 'lockfileVersion', data.lockfileVersion);
+      addField(root, 'lockfileHash', data.lockfileHash);
+      addField(root, 'checkedAt', data.checkedAt);
+
+      if (data.status === 'partial') {
+        addText(root, 'p', '일부 조회가 실패했습니다. 이미 받은 취약점 ID는 유지하며, 조회하지 못한 항목은 취약점 없음으로 간주하지 않습니다.');
+      } else if (data.status === 'not_checked') {
+        addText(root, 'p', '승인된 공개 조회 대상이 없어 아직 조회하지 않았을 수 있습니다. 이는 취약점 없음 판정이 아닙니다.');
+      } else if (data.status === 'not_configured') {
+        addText(root, 'p', '조회 대상 프로젝트 설정이 필요합니다. 이는 취약점 없음 판정이 아닙니다.');
+      } else if (data.status === 'unverifiable') {
+        addText(root, 'p', 'lock 파일 또는 설치 메타데이터를 확인할 수 없어 전체 조회 결과를 검증할 수 없습니다.');
+      }
+
+      if (!Array.isArray(data.packages)) {
+        addText(root, 'p', '패키지 목록을 확인할 수 없습니다. 취약점 없음으로 간주하지 않습니다.');
+        return root;
+      }
+      if (data.packages.length === 0) {
+        addText(root, 'p', '조회 대상 패키지가 없습니다. 이는 취약점 없음 판정이 아닙니다.');
+        return root;
+      }
+
+      const packageList = document.createElement('ul');
+      for (const pkg of data.packages) {
+        const row = document.createElement('li');
+        const name = displayValue(pkg?.name);
+        const version = displayValue(pkg?.version);
+        if (name !== null) row.setAttribute('data-student-package-name', name);
+        if (version !== null) row.setAttribute('data-student-package-version', version);
+
+        addText(row, 'h4', `${name ?? '패키지 이름 확인 불가'}@${version ?? '설치 버전 확인 불가'}`);
+        addText(row, 'p', `status: ${packageStatuses[pkg?.status] ?? `조회 상태 확인 불가(${displayValue(pkg?.status) ?? 'unknown'})`}`);
+        addField(row, 'source', pkg?.source);
+        addField(row, 'checkedAt', pkg?.checkedAt);
+
+        const vulnerabilities = Array.isArray(pkg?.vulnerabilities)
+          ? pkg.vulnerabilities
+          : null;
+        if (pkg?.status === 'unverifiable' && vulnerabilities?.length) {
+          addText(row, 'p', '일부 확인·전체 조회 확인 불가(unverifiable). 받은 취약점 ID는 유지합니다.');
+        }
+        if (vulnerabilities === null) {
+          addText(row, 'p', '취약점 항목 목록을 확인할 수 없습니다. 취약점 없음으로 간주하지 않습니다.');
+        } else if (vulnerabilities.length === 0) {
+          if (pkg?.status === 'none_found') {
+            addText(row, 'p', '이 패키지의 조회 범위에서 알려진 취약점 항목이 없습니다. 이것만으로 패키지나 앱 전체의 안전을 보장하지 않습니다.');
+          } else if (pkg?.status === 'known_vulnerabilities') {
+            addText(row, 'p', '알려진 항목 있음 상태와 취약점 목록이 일치하지 않아 결과를 확인할 수 없습니다.');
+          } else {
+            addText(row, 'p', '취약점 항목이 확인되지 않았지만 조회 완료 또는 취약점 없음을 의미하지 않습니다.');
+          }
+        } else {
+          const findings = document.createElement('ul');
+          for (const vulnerability of vulnerabilities) {
+            const finding = document.createElement('li');
+            addField(finding, 'id', vulnerability?.id);
+            addField(finding, 'modified', vulnerability?.modified);
+            findings.append(finding);
+          }
+          row.append(findings);
+        }
+        packageList.append(row);
+      }
+      root.append(packageList);
+      if (data.packages.some(pkg => pkg?.status === 'none_found')) {
+        addText(root, 'p', 'none_found은 이 조회 범위에서 알려진 항목을 찾지 못했다는 뜻이며, 전체 안전을 보장하지 않습니다.');
+      }
+      addText(root, 'p', 'OSV는 알려진 취약점 데이터베이스이며, 조회 결과만으로 패키지나 앱 전체의 안전을 보장하지 않습니다.');
+      return root;
+    },
     renderAiConnection({ status, mode, data, error, checkedAt, explanationAccepted } = {}) {
       const root = document.createElement('section');
       const addText = (tag, value) => {
