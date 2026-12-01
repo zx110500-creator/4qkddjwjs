@@ -835,6 +835,141 @@ export function createStudentView() {
 
       return root;
     },
-    renderAction() { return '학생 구현 대기: 현재 사건·조치·실제 대상·사람 확인·ACK와 원천 효과·unknown을 구분하세요.'; },
+    renderAction({
+      status,
+      event,
+      actionId,
+      target,
+      receipt,
+      observation,
+      message,
+      confirmationExpiresAt,
+      error,
+    } = {}) {
+      const root = document.createElement('section');
+      const addText = (tag, value) => {
+        const element = document.createElement(tag);
+        element.textContent = value;
+        root.append(element);
+      };
+      const displayValue = value => {
+        if (typeof value === 'string' && value.trim()) return value.trim().slice(0, 500);
+        if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+        if (typeof value === 'boolean') return String(value);
+        return null;
+      };
+      const addField = (label, value, required = false) => {
+        const text = displayValue(value);
+        if (text !== null) addText('p', `${label}: ${text}`);
+        else if (required) addText('p', `${label}: 확인 불가`);
+      };
+      const safeErrorCode = code => (
+        typeof code === 'string' && /^[A-Z0-9][A-Z0-9_.-]{0,79}$/.test(code)
+          ? code
+          : null
+      );
+
+      const hasSupportedActions = Array.isArray(event?.supportedActions);
+      if (displayValue(event?.id) !== null) {
+        root.setAttribute('data-student-action-event', displayValue(event.id));
+      }
+      if (displayValue(receipt?.requestId) !== null) {
+        root.setAttribute('data-student-action-request', displayValue(receipt.requestId));
+      }
+
+      if (event) {
+        addField('event.id', event.id, true);
+        const evidence = Array.isArray(event.evidence) ? event.evidence : [];
+        if (evidence.length === 0) {
+          addText('p', '근거 ID: 없음');
+        } else {
+          for (const item of evidence) addField('근거 ID', item?.id, true);
+        }
+      } else if (status === 'prepared') {
+        addField('event.id', null, true);
+        addText('p', '근거 ID: 확인 불가');
+      }
+      addField('actionId', actionId, status === 'prepared');
+      if (target) {
+        addField('target.id', target.id, true);
+        addField('target.generation', target.generation, true);
+      } else if (status === 'prepared') {
+        addField('target.id', null, true);
+        addField('target.generation', null, true);
+      }
+      addField('receipt.requestId', receipt?.requestId);
+      addField('receipt.receiptId', receipt?.receiptId, status === 'succeeded');
+      addField('receipt.version', receipt?.version);
+      if (status === 'prepared') addField('확인 기한', confirmationExpiresAt, true);
+
+      switch (status) {
+        case 'idle':
+          addText('h3', '아직 미실행(idle)');
+          addText('p', displayValue(message) ?? '조치 제안은 아직 실행되지 않았습니다.');
+          if (hasSupportedActions && event.supportedActions.length === 0) {
+            addText('p', '연동 시스템이 지원하는 조치가 없어 조치 준비 버튼이 없는 것이 정상입니다.');
+          }
+          break;
+        case 'loading':
+          addText('h3', '조치 준비 또는 연동 시스템 결과 조회 중(loading)');
+          addText('p', '결과는 아직 확인되지 않았습니다.');
+          break;
+        case 'prepared':
+          addText('h3', '준비됨(prepared) · 미실행');
+          addText('p', '사람 확인 전이며 서버에 전달되지 않았습니다.');
+          addText('p', '대상과 조치는 제공 화면에서 확인하고 「대상과 조치를 확인했으며 집행합니다」 버튼을 사용하세요.');
+          break;
+        case 'executing':
+          addText('h3', '서버에 전달 중(executing)');
+          addText('p', '처리 결과는 아직 확인되지 않았습니다.');
+          break;
+        case 'pending':
+          addText('h3', '서버 접수·처리 중(pending)');
+          addText('p', 'ACK는 접수 확인이며 효과 확인이 아닙니다. 처리 결과는 아직 확인되지 않았습니다.');
+          break;
+        case 'succeeded':
+          if (observation?.effectApplied === true) {
+            addText('h3', '효과 확인(succeeded)');
+            addField('관측 시각', observation.observedAt, true);
+            addText('p', 'effectApplied: true');
+          } else {
+            addText('h3', '결과 불명(succeeded)');
+            addText('p', '관측된 effectApplied가 true가 아니므로 효과를 확인할 수 없습니다.');
+            if (typeof observation?.effectApplied === 'boolean') {
+              addText('p', `effectApplied: ${observation.effectApplied}`);
+            }
+            addText('p', '제공 화면에서 연동 시스템 결과만 재조회하세요.');
+          }
+          break;
+        case 'denied':
+          addText('h3', '연동 시스템 거절(denied)');
+          addField('안내', message, true);
+          break;
+        case 'failed':
+          addText('h3', '연동 시스템 실패(failed)');
+          addField('안내', message, true);
+          break;
+        case 'unknown':
+          addText('h3', '결과 불명(unknown)');
+          addText('p', '성공이나 효과 없음으로 판단하지 마세요.');
+          addText('p', '제공 화면의 「연동 시스템 결과만 재조회」 버튼으로 결과만 재조회하세요.');
+          break;
+        case 'expired':
+          addText('h3', '확인 기한 지남(expired)');
+          addText('p', '이번 준비 건은 사용할 수 없습니다. 제공 화면에서 조치 준비를 다시 하세요.');
+          break;
+        case 'error': {
+          addText('h3', '요청이 처리되지 않았습니다(error)');
+          const code = safeErrorCode(error?.code);
+          if (code) addText('p', `오류 코드: ${code}`);
+          addField('오류 메시지', error?.message, true);
+          break;
+        }
+        default:
+          addText('h3', `조치 상태 확인 불가(${displayValue(status) ?? 'unknown'})`);
+      }
+
+      return root;
+    },
   };
 }
